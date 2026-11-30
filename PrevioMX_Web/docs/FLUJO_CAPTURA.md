@@ -98,7 +98,7 @@ Producto **clasificado** solo si `clasificacion` cumple `/^\d{10}$/`. El toast d
 
 El `onChange` del número de parte (cuando el input no está disabled) pone `isProductoClasificado` en false y llama `resetSpInfo()` antes del blur: se pierden las series ya capturadas y las autorizaciones de token de UM, país y cantidad. El efecto de OCR hace lo mismo al aplicar el texto. En OpenPO, si hay POs y no está el modo manual, el input queda `disabled` en cuanto ya hay número de parte. El lápiz junto al producto activa el modo manual, borra número de parte y descripción (deja cantidad, UM y país) y también llama `resetSpInfo()`. “Volver a lista” limpia además cantidad, UM, subcantidad y país.
 
-`spCantidades` se parte por comas. Al salir de cantidad, si hay sugerencias y el número (`parseFloat`) no coincide con ninguna, el form pide token de Team Leader. Cancelar el modal revierte a la **primera** cantidad sugerida.
+`spCantidades` se parte por comas (cada ítem se recorta). Al salir de cantidad, si hay sugerencias y el número (`parseFloat`) no coincide con ninguna, el form pide token de Team Leader. Cancelar deja la **primera** sugerencia. El valor que había al hacer focus (`cantidadPrev`) solo se restaura si esa lista quedó vacía mientras el modal estaba abierto.
 
 | Flag | Efecto en UI |
 |---|---|
@@ -154,13 +154,26 @@ CRUD:
 
 Si el capturista desvía UM, país o cantidad del Standard Pack (o elige OpenPO en un conflicto), `AddPartidasForm` pide un token y llama `POST /api/Protected/valida-token-teamleader`.
 
-`usuario` de ese POST es `localStorage.user.usuario` (o `"unknown"`). No usa `idUsuario`. El campo `usuario` de registrar/actualizar partida sí es `idUsuario || usuario || "unknown"`.
+El input es `type="password"`. `onChange` se queda solo con dígitos y corta en 4 (`replace(/\D/g, '').slice(0, 4)`). El botón Validar **no** se deshabilita por longitud. Vacío o solo espacios: toast “Ingrese el token para continuar” y **no hay POST**. Uno a cuatro dígitos se envían como string. `ValidarTokenTeamleaderRequest` no tiene `[Required]`, ni largo, ni “solo dígitos”: otro cliente puede mandar cualquier texto.
 
-- **200** solo si el SP devuelve fila y `Correcto == true`. El body incluye `usuarioAprobo`; el toast lo muestra entre paréntesis.
+`usuario` de ese POST es `localStorage.user.usuario` (o `"unknown"`). No usa `idUsuario`. `getUsuarioLogueado()` hace `JSON.parse` de `localStorage.user` sin `try`. Si el JSON está roto, el `catch` del modal muestra `error.message` y el modal sigue abierto. El campo `usuario` de registrar/actualizar partida sí es `idUsuario || usuario || "unknown"`.
+
+El form solo aplica el cambio si la respuesta 2xx trae `correcto === true`. Cualquier otro 2xx deja el modal abierto y no toca UM, país ni cantidad. 401 y 404 caen al `catch` y tampoco cierran el modal.
+
+- **200** solo si el SP devuelve fila y `Correcto == true`. El body incluye `usuarioAprobo`; el toast lo muestra entre paréntesis. Ese toast reemplaza el de “Se usaron los valores del OpenPO” cuando el token venía de un conflicto.
 - **401** si hay fila y `Correcto` no es true: `{ correcto, mensaje }` (sin `usuarioAprobo`). Cae al `catch`. Este 401 **no** cierra la sesión.
 - **404** `{ "message": "No se pudo validar el token" }` si el SP no devuelve fila. También cae al `catch` (`message`, no `mensaje`).
-- El DTO no tiene `[Required]`. Un body `{}` igual llama al SP con strings vacíos.
+- El DTO no tiene `[Required]`. Un body `{}` igual llama al SP con strings vacíos. El form no manda ese body: el vacío se queda en el cliente.
 - `user.lider` y el claim `Lider` no intervienen. El flag de login no autoriza el desvío.
+
+`SingleSelectDropdown` pinta la opción al hacer click, **antes** de que el padre la acepte. Si UM o país piden token, `formData` no cambia hasta `correcto === true`. El combo puede mostrar el valor rechazado. Cancelar sube `unitDropdownVersion` o `countryDropdownVersion` y remonta el combo (la `key` queda `unit-N` o `country-N`), así el label vuelve a `getLabel` del valor que sigue en el form.
+
+| Cancelar desde | Efecto |
+|---|---|
+| Cantidad | Deja la primera sugerencia ya recortada. `cantidadPrev` (valor al `onFocus`) solo si `parseSpCantidades()` quedó vacío. |
+| UM | Si `isSpum && spUm`, **pisa** la UM con `spUm`, también una desviación que ya tenía token. Si no, restaura `prevValue` (la UM del form al abrir el modal). |
+| País | Igual, con `spPo`. |
+| Conflicto OpenPO | No aborta. Llama `resolveConflict(false)`: aplica el Standard Pack y muestra el toast de éxito. El modal de conflicto no vuelve a abrirse. |
 
 ## OpenPO
 
@@ -169,7 +182,9 @@ Si el capturista desvía UM, país o cantidad del Standard Pack (o elige OpenPO 
 - Si `poOptions` queda vacío (el SP no trajo POs, o `getDetallePOs` falló y `CaptureView` deja `[]`), el alerta verde dice “Todos los productos del OpenPO han sido capturados” y el número de parte queda editable. No distingue fallo de “ya no hay productos”.
 - Si el PO tiene un solo producto y tanto `idProducto` como `descripcion` son `REVISION` (trim, mayúsculas), no se muestra el selector: pasa a captura manual de número de parte.
 - Alta de PO extra: `POST /api/Visualization/agregar-openpo`. El modal tiene `po` y `packing`; el cliente solo bloquea si falta `po`. Sin `packing` la API responde 400 (“Paking es requerido”).
-- Conflicto OpenPO vs Standard Pack: solo UM y país, no la cantidad. Elegir OpenPO cuando difiere del SP requiere token de TL. Elegir Standard Pack no. Una respuesta vacía no abre este modal: deja la UM/país del PO y, a partir de ahí, cambiarlas pide token porque los flags SP quedaron inventados.
+- Conflicto OpenPO vs Standard Pack: solo UM y país, no la cantidad. Hay conflicto solo si el SP trae flag y valor **y** el PO trae otro valor distinto. El modal no tiene botón de cierre ni handler de clic fuera: solo “Usar OpenPO” y “Usar Standard Pack”. “Usar Standard Pack” no pide token. “Usar OpenPO” abre el token (el modal solo existe cuando ya hay esa diferencia). Cancelar ese token aplica el Standard Pack: no deja el PO ni reabre el conflicto. Si el token pasa, `spUm` / `spPo` se reemplazan por el valor del PO y el flag del SP se queda: el siguiente cambio se compara contra el PO, no contra el valor original del SP.
+- Si no hay conflicto, la UM queda en `spUm` cuando `isSpum && spUm`; si no, en la UM del PO. El país igual. Además `isSpum` pasa a true si el SP lo trae **o** el PO trae UM (`isSpum || !!openPOUm`); `spUm` cae al valor del PO cuando el SP no trae uno. Un `validar-post` con clasificación y sin UM de Standard Pack igual deja la UM del PO como si fuera SP, y cambiarla pide token. No hace falta el caso “respuesta vacía” para eso. `openPOValues` se escribe al elegir el producto y **no se lee**: la comparación usa los argumentos de `validatePartNumberForOpenPO`.
+- Una respuesta vacía no abre este modal: deja la UM/país del PO y, a partir de ahí, cambiarlas pide token porque los flags SP quedaron inventados. Al elegir el producto, UM y país ya muestran el valor del PO y `resetSpInfo()` limpia los flags. Si luego hay conflicto, el modal se abre con esa UM y ese país todavía del PO; descripción y clasificación ya vienen del `validar-post`. `spInfo` no se escribe hasta uno de los dos botones.
 - Si no quedan POs, se habilita captura manual. El blur de ese número de parte usa el camino normal, no `validatePartNumberForOpenPO`.
 
 ## Cierre

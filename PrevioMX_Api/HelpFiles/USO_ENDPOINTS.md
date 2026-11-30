@@ -141,7 +141,7 @@ El form no trata igual un 200 “vacío”, un 404 y una clasificación que no s
 | Método | Ruta | Notas |
 |---|---|---|
 | GET | `/api/Protected/test` | Eco de claims JWT. |
-| POST | `/api/Protected/valida-token-teamleader` | Body `{ usuario, token }` sin `[Required]`. **200** `{ correcto, mensaje, usuarioAprobo }` solo si hay fila y `Correcto == true`. **401** `{ correcto, mensaje }` si hay fila y no es true. **404** `{ "message": "No se pudo validar el token" }` si no hay fila. El action **no** tiene `try/catch`: si el reader lanza (columna ausente), no sale ninguno de esos tres JSON. El interceptor web no redirige en 401/403 de esta URL; un 500 de este action tampoco. El claim `Lider` no se consulta. |
+| POST | `/api/Protected/valida-token-teamleader` | Body `{ usuario, token }` sin `[Required]`, sin largo y sin “solo dígitos”. **200** `{ correcto, mensaje, usuarioAprobo }` solo si hay fila y `Correcto == true`. **401** `{ correcto, mensaje }` si hay fila y no es true. **404** `{ "message": "No se pudo validar el token" }` si no hay fila. El form solo envía 1–4 dígitos; el vacío no sale del cliente. El action **no** tiene `try/catch`: si el reader lanza (columna ausente), no sale ninguno de esos tres JSON. El interceptor web no redirige en 401/403 de esta URL; un 500 de este action tampoco. El claim `Lider` no se consulta. El form solo aplica el cambio si `correcto === true`. |
 
 ## Leftover
 

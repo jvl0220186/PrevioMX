@@ -121,7 +121,7 @@ El artefacto espera hospedarse bajo `/PrevioMX/`. `pdf.worker.min.mjs` debe qued
 - Multibulto: un `POST registrar-partida` por bulto seleccionado; un fallo parcial no revierte los éxitos.
 - Login 401: `LoginView` no ve `err.status` (el service lanza `response.data`).
 - Reabrir previo: la UI no exige contraseña, pero la API responde 400 si `password` va vacío. Sin fila en `sp_previo_TL` el resultado es 500, no `puedeRegenerar: false`.
-- Cantidad fuera de `spCantidades` (comas) pide el mismo token de Team Leader que UM/país. El `usuario` de ese POST es `user.usuario`, no `idUsuario`.
+- Cantidad fuera de `spCantidades` (comas) pide el mismo token de Team Leader que UM/país. El `usuario` de ese POST es `user.usuario`, no `idUsuario`. El campo solo acepta hasta 4 dígitos; cancelar un conflicto OpenPO deja el Standard Pack, no el PO.
 - Bodega y tipo de envío se ven en el dashboard y no entran al filtro de búsqueda. La fecha se ordena como texto.
 - En edición, el icono `clasificado` y el form pueden no coincidir hasta revalidar el número de parte. Detalle en [docs/FLUJO_CAPTURA.md](docs/FLUJO_CAPTURA.md).
 - El lápiz de proveedor se apaga cuando la lista ya tiene partidas. El OCR de número de parte es el único OCR que corre; el modal de “texto extraído” no se alcanza.
